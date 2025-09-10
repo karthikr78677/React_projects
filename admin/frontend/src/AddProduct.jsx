@@ -1,39 +1,97 @@
-import React, { useState } from 'react';
-import axios from 'axios';
+import React, { useState, useRef } from "react";
+import axios from "axios";
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+const API_BASE = "http://localhost:3001";
 
 const AddProduct = () => {
-  const [name,  setName]  = useState('');
-  const [cost,  setCost]  = useState('');
-  const [desc,  setDesc]  = useState('');
-  const [img,   setImg]   = useState(null);
+  const [name, setName] = useState("");
+  const [cost, setCost] = useState("");
+  const [desc, setDesc] = useState("");
+  const [imageUrls, setImageUrls] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef(null);
 
-  const handleFile   = (e) => setImg(e.target.files[0]);
+  const handleFileChange = async (e) => {
+    const files = Array.from(e.target.files);
+    if (!files.length) return;
+
+    setUploading(true);
+
+    try {
+      const newUrls = await Promise.all(
+        files.map(async (file) => {
+          const data = new FormData();
+          data.append("file", file);
+          data.append("upload_preset", "cricketball");
+
+          const res = await fetch(
+            "https://api.cloudinary.com/v1_1/diuukkwgo/image/upload",
+            {
+              method: "POST",
+              body: data,
+            }
+          );
+
+          const uploaded = await res.json();
+          console.log("Uploaded URL:", uploaded.secure_url);
+          if (!uploaded.secure_url) throw new Error("Image upload failed");
+
+          return uploaded.secure_url;
+        })
+      );
+
+      setImageUrls((prev) => [...prev, ...newUrls]);
+    } catch (err) {
+      console.error("Image upload error:", err);
+      alert("❌ One or more image uploads failed.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleAddImageClick = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const fd = new FormData();
-    fd.append('name',        name);
-    fd.append('cost',        cost);
-    fd.append('description', desc);
-    if (img) fd.append('image', img);
+    if (uploading) {
+      alert("Please wait for all images to finish uploading.");
+      return;
+    }
+
+    if (!name || !cost || imageUrls.length === 0) {
+      alert("Please fill all required fields and upload at least one image.");
+      return;
+    }
+
+    const productData = {
+      name,
+      cost: Number(cost),
+      description: desc,
+      images: imageUrls,
+    };
 
     try {
-      const { data } = await axios.post(`${API_BASE}/api/products`, fd, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const { data } = await axios.post(`${API_BASE}/api/products`, productData);
 
       if (data.success) {
-        alert('✅ Product added');
-        setName(''); setCost(''); setDesc(''); setImg(null);
+        alert("✅ Product added successfully");
+
+        // Reset form
+        setName("");
+        setCost("");
+        setDesc("");
+        setImageUrls([]);
       } else {
-        alert('❌ Upload failed');
+        alert("❌ Server rejected the request");
       }
     } catch (err) {
-      console.error(err);
-      alert('Server error — check console');
+      console.error("POST /api/products failed:", err);
+      alert("❌ Server error — see console for details.");
     }
   };
 
@@ -51,6 +109,8 @@ const AddProduct = () => {
         />
 
         <input
+
+        
           type="number"
           placeholder="Cost (₹)"
           value={cost}
@@ -67,23 +127,55 @@ const AddProduct = () => {
           className="border p-2 rounded"
         />
 
+        <select className="border p-2 rounded">
+          <option value="bats">Bats</option>
+          <option disabled>+ Add category (coming soon)</option>
+        </select>
+
         <input
           type="file"
           accept="image/*"
-          onChange={handleFile}
-          className="border p-2 rounded"
+          multiple
+          ref={fileInputRef}
+          onChange={handleFileChange}
+          className="hidden"
         />
 
-        {img && (
-          <img
-            src={URL.createObjectURL(img)}
-            alt="Preview"
-            className="w-32 h-32 object-cover rounded"
-          />
+        <button
+          type="button"
+          onClick={handleAddImageClick}
+          className="bg-gray-200 text-gray-700 py-2 px-4 rounded hover:bg-gray-300"
+        >
+          + Add Image
+        </button>
+
+        {uploading && (
+          <p className="text-blue-600 text-sm">Uploading image(s)...</p>
         )}
 
-        <button className="bg-blue-500 text-white p-2 rounded hover:bg-blue-600">
-          Upload
+        {imageUrls.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {imageUrls.map((url, index) => (
+              <img
+                key={index}
+                src={url}
+                alt={`Uploaded ${index}`}
+                className="w-24 h-24 object-cover rounded border"
+              />
+            ))}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={uploading}
+          className={`${
+            uploading
+              ? "bg-gray-400 cursor-not-allowed"
+              : "bg-blue-500 hover:bg-blue-600"
+          } text-white p-2 rounded`}
+        >
+          {uploading ? "Uploading..." : "Upload Product"}
         </button>
       </form>
     </div>
